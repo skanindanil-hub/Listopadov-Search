@@ -37,7 +37,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9040601874:AAFN29zWh8G-Ghvm6at8tH7Ct_hh1HgDR7k").strip()
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9189294886:AAF1zOGv9jpskM_iZ0eO7F_RtYADAqK49Jk").strip()
 BOT_USERNAME = "@OasisDigitalro_bot"
 
 MAIN_ADMIN_ID = int(os.getenv("MAIN_ADMIN_ID", "8394631079"))
