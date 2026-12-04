@@ -46,9 +46,7 @@ ADMIN_USERNAME = "@anodoxx"
 CHANNEL_ID = int(os.getenv("CHANNEL_ID", "-1004311841781"))
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/+BqWOF7S3AqQ1YzI6").strip()
 
-BLACKBOX_KEY = os.getenv("BLACKBOX_KEY", "8jdsYcPZiQMTpYNCluXg9scNhc7y").strip()
-ARGUS_KEY = os.getenv("ARGUS_KEY", "ARGUS-IO-M1b_3fSDQM5qp5TU5bDMOLAITOluLLtKGrtLSHD2GGE").strip()
-TRACESEARCH_KEY = os.getenv("TRACESEARCH_KEY", "tk_free_28db3c901df90bdb944f7d40bd4a6205").strip()
+NEBULA_KEY = os.getenv("NEBULA_KEY", "NEBULA-7E9D6185943B77812417A7AA02EB96F6").strip()
 
 TON_WALLET = os.getenv("TON_WALLET", "UQBlTLz8MaKDtNhYo1qeDsOXtVjN1upRp2uwsf0NWWE9p5cx").strip()
 KEEPER_WALLET = os.getenv("KEEPER_WALLET", "UQA7k7FbUJXC1ko40uBYfvv-jZ4WGnEiEIVsFcffXtFOU3pM").strip()
@@ -57,9 +55,7 @@ CRYPTOBOT_URL = os.getenv("CRYPTOBOT_URL", "http://t.me/send?start=IVkWLGZuuURO"
 WEBHOOK_HOST = os.getenv("WEBHOOK_HOST", "https://listopadov-search-1.onrender.com").rstrip("/")
 DB_PATH = os.getenv("USERS_DB", "/tmp/users.db")
 
-URL_BB = "https://api.black-box.cc/v1.1/search"
-URL_ARGUS = "https://argus.cc.cd/api/v1/search"
-URL_TRACESEARCH = "https://api.tracesearch.co/relationship"
+URL_NEBULA = os.getenv("NEBULA_URL", "https://nebula.bot.cd/api/v1/search").strip()
 
 PROXY = os.getenv("PROXY_URL", None)
 TIMEOUT_SEC = 90
@@ -1134,49 +1130,21 @@ async def req_json(
     return {"_error": err_msg} if debug else None
 
 
-async def query_blackbox(q: str, api_key: str = BLACKBOX_KEY, debug: bool = False):
-    qt = detect_qtype(q)
-    bb_type = "phone" if qt == "phone" else ("email" if qt == "email" else "auto")
-    return await req_json(
-        URL_BB,
-        api_key=api_key,
-        tag="BLACKBOX",
-        params={"q": q.strip(), "type": bb_type},
-        debug=debug,
-    )
-
-
-async def query_argus(
+async def query_nebula(
     q: str,
-    api_key: str = ARGUS_KEY,
-    debug: bool = False,
-    forced_qtype: str | None = None,
-):
-    clean_q = clean_search_query(q, forced_qtype)
-    return await req_json(
-        URL_ARGUS,
-        api_key=api_key,
-        tag="ARGUS",
-        params={"q": clean_q, "query": clean_q, "key": api_key},
-        debug=debug,
-    )
-
-
-async def query_tracesearch(
-    q: str,
-    api_key: str = TRACESEARCH_KEY,
+    api_key: str = NEBULA_KEY,
     debug: bool = False,
     forced_qtype: str | None = None,
 ):
     clean_q = clean_search_query(q, forced_qtype)
     qt = forced_qtype or detect_qtype(q)
-    params: dict[str, str] = {"q": clean_q}
-    if qt in ("phone", "email", "username", "tg_id", "telegram", "ip", "fio"):
-        params["type"] = "telegram" if qt in ("username", "tg_id") else qt
+    params: dict[str, str] = {"q": clean_q, "query": clean_q, "key": api_key, "api_key": api_key}
+    if qt and qt != "general":
+        params["type"] = qt
     return await req_json(
-        URL_TRACESEARCH,
+        URL_NEBULA,
         api_key=api_key,
-        tag="TRACESEARCH",
+        tag="NEBULA",
         params=params,
         debug=debug,
     )
@@ -1201,9 +1169,7 @@ async def ping_api(name: str, url: str, api_key: str, params: dict):
 
 async def check_apis():
     return await asyncio.gather(
-        ping_api("Black-Box", URL_BB, BLACKBOX_KEY, {"q": "79825207224", "type": "phone"}),
-        ping_api("Argus", URL_ARGUS, ARGUS_KEY, {"q": "79991234567", "key": ARGUS_KEY}),
-        ping_api("TraceSearch", URL_TRACESEARCH, TRACESEARCH_KEY, {"q": "Иванов Иван Иванович"}),
+        ping_api("Nebula", URL_NEBULA, NEBULA_KEY, {"q": "79991234567", "key": NEBULA_KEY}),
     )
 
 
@@ -1624,12 +1590,7 @@ def absorb_response(resp: Any, out: dict, src: str):
 
 
 async def run_search(q: str, forced_qtype: str | None = None) -> dict:
-    res_bb, res_argus, res_ts = await asyncio.gather(
-        query_blackbox(q, BLACKBOX_KEY),
-        query_argus(q, ARGUS_KEY, forced_qtype=forced_qtype),
-        query_tracesearch(q, TRACESEARCH_KEY, forced_qtype=forced_qtype),
-        return_exceptions=True,
-    )
+    res_nebula = await query_nebula(q, NEBULA_KEY, forced_qtype=forced_qtype)
 
     q_clean = q.strip()
     q_type = forced_qtype or detect_qtype(q_clean)
@@ -1670,18 +1631,12 @@ async def run_search(q: str, forced_qtype: str | None = None) -> dict:
         "sources_count": 0,
         "local_analysis": "",
         "raw_response": {
-            "blackbox": res_bb if isinstance(res_bb, dict) else {"error": str(res_bb)},
-            "argus": res_argus if isinstance(res_argus, dict) else {"error": str(res_argus)},
-            "tracesearch": res_ts if isinstance(res_ts, dict) else {"error": str(res_ts)},
+            "nebula": res_nebula if isinstance(res_nebula, dict) else {"error": str(res_nebula)},
         },
     }
 
-    if isinstance(res_bb, dict):
-        absorb_response(res_bb, data, "Black-Box")
-    if isinstance(res_argus, dict):
-        absorb_response(res_argus, data, "Argus")
-    if isinstance(res_ts, dict):
-        absorb_response(res_ts, data, "TraceSearch")
+    if isinstance(res_nebula, dict):
+        absorb_response(res_nebula, data, "Nebula")
 
     if q_type == "telegram":
         if q_clean.startswith("@") and not data["tg_info"].get("username"):
@@ -3394,26 +3349,15 @@ async def handle_adm_raw(msg: Message, state: FSMContext):
     await state.clear()
     q = (msg.text or "").strip()
     note = await msg.answer(
-        f"⏳ Запрос к Black-Box, Argus и TraceSearch (30–90с): <b>{html.escape(q)}</b>...",
+        f"⏳ Запрос к Nebula (30–90с): <b>{html.escape(q)}</b>...",
         parse_mode="HTML",
     )
 
-    res_bb, res_argus, res_ts = await asyncio.gather(
-        query_blackbox(q, BLACKBOX_KEY, debug=True),
-        query_argus(q, ARGUS_KEY, debug=True),
-        query_tracesearch(q, TRACESEARCH_KEY, debug=True),
-        return_exceptions=True,
-    )
+    res_nebula = await query_nebula(q, NEBULA_KEY, debug=True)
 
-    bb_s = json.dumps(res_bb, ensure_ascii=False, indent=2)[:1000] if isinstance(res_bb, dict) else str(res_bb)
-    arg_s = json.dumps(res_argus, ensure_ascii=False, indent=2)[:1000] if isinstance(res_argus, dict) else str(res_argus)
-    ts_s = json.dumps(res_ts, ensure_ascii=False, indent=2)[:1000] if isinstance(res_ts, dict) else str(res_ts)
+    neb_s = json.dumps(res_nebula, ensure_ascii=False, indent=2)[:2500] if isinstance(res_nebula, dict) else str(res_nebula)
 
-    txt = (
-        f"<b>BLACK-BOX:</b>\n<pre>{html.escape(bb_s)}</pre>\n\n"
-        f"<b>ARGUS:</b>\n<pre>{html.escape(arg_s)}</pre>\n\n"
-        f"<b>TRACESEARCH:</b>\n<pre>{html.escape(ts_s)}</pre>"
-    )
+    txt = f"<b>NEBULA:</b>\n<pre>{html.escape(neb_s)}</pre>"
     await note.edit_text(txt[:4000], parse_mode="HTML", reply_markup=kb_admin())
 
 
@@ -3421,7 +3365,7 @@ async def handle_adm_raw(msg: Message, state: FSMContext):
 async def on_adm_check_apis(cb: CallbackQuery):
     if cb.from_user.id != MAIN_ADMIN_ID:
         return await ack_cb(cb, "Нет доступа", alert=True)
-    note = await cb.message.edit_text("📡 Проверка Black-Box, Argus и TraceSearch...", parse_mode="HTML")
+    note = await cb.message.edit_text("📡 Проверка Nebula...", parse_mode="HTML")
     results = await check_apis()
     lines = [
         f"• <b>{r['name']}</b>: {'✅ OK' if r['ok'] else '❌ FAIL'} ({r['status']}, {r['ms']}ms)"
